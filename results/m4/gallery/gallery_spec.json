@@ -1,0 +1,24 @@
+{
+  "_about": "Curated caption gallery (Milestone 4). Images are held-out test images (val2017, never used for training or checkpoint selection). Captions are read from results/m3/<tag>/captions.jsonl, references from results/m4/test_references.jsonl. 'success' and 'failure' were picked by hand from the 25 highest-CIDEr (CLIPScore >= 0.68) and the 25 lowest-CLIPScore images of the best model; 'random' is the first 8 images of a seed-7 random sample, shown unedited.",
+  "model": "cross_frozen",
+  "strategy": "beam:3",
+  "success": ["000000007088", "000000060347", "000000033759", "000000106389", "000000059386", "000000088462", "000000017029", "000000032811", "000000044068"],
+  "success_in_report": 8,
+  "random": ["000000035682", "000000115885", "000000015660", "000000045596", "000000078843", "000000005060", "000000007511", "000000098633"],
+  "failure": [
+    {"id": "000000041888", "type": "Wrong object", "note": "guinea fowl on dry grass called zebras"},
+    {"id": "000000054931", "type": "Wrong object", "note": "the horse and rope become a striped raccoon"},
+    {"id": "000000079651", "type": "Hallucinated people", "note": "bottles and bananas, no people at all"},
+    {"id": "000000086483", "type": "Invented text", "note": "the sign says ABBEY ROAD NW8, not No Smoking"},
+    {"id": "000000023751", "type": "Statue read as a person", "note": "a statue holding a kite (high CLIPScore 0.85 despite the error)"},
+    {"id": "000000025393", "type": "Wrong gender", "note": "two men in ties described as a man and a woman"},
+    {"id": "000000052413", "type": "Repetition loop", "note": "decoder falls into a loop on an unusual close-up"},
+    {"id": "000000051326", "type": "Out of distribution", "note": "carved jack-o-lanterns with flowers become a rainbow flag"}
+  ],
+  "models": ["000000088462", "000000013597", "000000050638", "000000059386"],
+  "models_in_report": 4,
+  "decoding_model": "cross_full",
+  "decoding": ["000000017029", "000000062025", "000000007511"],
+  "decoding_in_report": 3,
+  "decoding_strategies": ["greedy", "beam:3", "beam:10", "nucleus:0.9:1.0", "sample:1.0", "sample:1.5"]
+}
