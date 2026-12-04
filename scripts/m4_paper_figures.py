@@ -6,15 +6,13 @@ Writes results/m4/figures/paper/*.png.
 
   python scripts/m4_paper_figures.py
 """
-import csv, json
-from pathlib import Path
-
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
+from common import ROOT, read_csv as rows, read_jsonl
+
 M3, M4 = ROOT / "results" / "m3", ROOT / "results" / "m4"
 OUT = M4 / "figures" / "paper"
 COL = 3.5                                      # IEEE column width (in)
@@ -28,10 +26,6 @@ plt.rcParams.update({
     "xtick.color": INK2, "ytick.color": INK2, "xtick.major.width": 0.6, "ytick.major.width": 0.6, "text.color": INK,
     "lines.linewidth": 1.2, "lines.markersize": 3.5, "legend.frameon": False, "savefig.dpi": 300,
 })
-
-
-def rows(path):
-    return list(csv.DictReader(open(path)))
 
 
 def style(ax, ygrid=True):
@@ -145,7 +139,7 @@ def frontier():
 
 
 def cider_clip():
-    r = [json.loads(l) for l in open(M3 / "cross_frozen" / "captions.jsonl")]
+    r = read_jsonl(M3 / "cross_frozen" / "captions.jsonl")
     r = [x for x in r if x["strategy"] == "beam:3"]
     cs, cd = np.array([x["clipscore"] for x in r]), np.array([x["cider"] for x in r])
     fig, ax = plt.subplots(figsize=(COL, 1.9))

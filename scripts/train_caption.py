@@ -18,13 +18,8 @@ from torch.utils.data import DataLoader, Dataset
 from transformers import GPT2TokenizerFast, get_linear_schedule_with_warmup
 
 from caption_model import ClipCaptioner, GPT2_NAME
+from common import CLIP_NAME, ROOT, device
 from decoding import greedy
-
-ROOT = Path(__file__).resolve().parents[1]
-
-
-def device():
-    return "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
 
 
 class CaptionPairs(Dataset):
@@ -45,6 +40,12 @@ class CaptionPairs(Dataset):
         if self.patches is not None:
             out["patches"] = torch.from_numpy(np.array(self.patches[i], dtype=np.float32))
         return out
+
+    def cond(self, model, idx, dev):
+        """Image condition for the images self.rows[idx] (prefix: [CLS] embedding, cross: patch tokens)."""
+        if model.injection == "prefix":
+            return model.condition(clip_emb=self.cls[idx].to(dev))
+        return model.condition(patches=torch.from_numpy(np.array(self.patches[idx], dtype=np.float32)).to(dev))
 
 
 def make_collate(tok, max_tokens=40):
@@ -91,10 +92,7 @@ def evaluate(model, loader, dev):
 @torch.no_grad()
 def sample_captions(model, ds, idx, tok, dev, stage, path):
     model.eval()
-    b = make_collate(tok)([{"img": i, "cls": ds.cls[i], "caption": "",
-                            **({"patches": torch.from_numpy(np.array(ds.patches[i], dtype=np.float32))}
-                               if ds.patches is not None else {})} for i in idx])
-    caps = [tok.decode(c).strip() for c in greedy(model, get_cond(model, b, dev))]
+    caps = [tok.decode(c).strip() for c in greedy(model, ds.cond(model, idx, dev))]
     with open(path, "a") as f:
         for i, c in zip(idx, caps):
             f.write(json.dumps({"stage": stage, "file_name": ds.rows[i]["file_name"], "generated": c,
@@ -167,7 +165,7 @@ def main():
                      "gpu": torch.cuda.get_device_name(0) if dev == "cuda" else dev, "train_pairs": len(tr), "train_images": len(tr.rows),
                      "val_pairs": len(va), "val_images": len(va.rows), "steps": total,
                      "params_total_M": round(n_all / 1e6, 1), "params_new_M": round(n_new / 1e6, 1), "params_trainable_M": round(n_train / 1e6, 2),
-                     "clip": "openai/clip-vit-large-patch14 (frozen)", "decoder": GPT2_NAME}
+                     "clip": f"{CLIP_NAME} (frozen)", "decoder": GPT2_NAME}
     json.dump(cfg, open(out / "config.json", "w"), indent=2)
     print(json.dumps(cfg, indent=1))
 

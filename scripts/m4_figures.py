@@ -9,7 +9,7 @@ Writes
 
   python scripts/m4_figures.py [--src DIR_WITH_VAL2017_JPGS]
 """
-import argparse, csv, json, shutil, textwrap, urllib.request
+import argparse, json, shutil, textwrap, urllib.request
 from pathlib import Path
 
 import matplotlib
@@ -17,11 +17,11 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parents[1]
+from common import ROOT, TAGS, read_jsonl
+
 M3, M4, DOCS = ROOT / "results" / "m3", ROOT / "results" / "m4", ROOT / "docs"
 GAL, FIG = M4 / "gallery", M4 / "figures"
 IMG = GAL / "images"
-TAGS = ["cross_full", "cross_lora", "cross_frozen", "prefix_full", "prefix_lora", "prefix_frozen"]
 NAME = {"cross_full": "Cross-attn / full FT", "cross_lora": "Cross-attn / LoRA", "cross_frozen": "Cross-attn / frozen",
         "prefix_full": "Prefix / full FT", "prefix_lora": "Prefix / LoRA", "prefix_frozen": "Prefix / frozen"}
 STRAT = {"greedy": "Greedy", "beam:3": "Beam 3", "beam:10": "Beam 10", "nucleus:0.9:1.0": "Nucleus p=0.9",
@@ -155,9 +155,9 @@ def main():
     fetch(ids, a.src)
     FIG.mkdir(parents=True, exist_ok=True)
 
-    cap = {t: {(r["file_name"][-16:-4], r["strategy"]): r for r in map(json.loads, open(M3 / t / "captions.jsonl"))}
+    cap = {t: {(r["file_name"][-16:-4], r["strategy"]): r for r in read_jsonl(M3 / t / "captions.jsonl")}
            for t in TAGS}
-    refs = {r["file_name"][-16:-4]: r["references"] for r in map(json.loads, open(M4 / "test_references.jsonl"))}
+    refs = {r["file_name"][-16:-4]: r["references"] for r in read_jsonl(M4 / "test_references.jsonl")}
     best = lambda i: cap[S["model"]][(i, S["strategy"])]
 
     def lines(i, tag=None):

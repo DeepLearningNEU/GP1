@@ -5,7 +5,7 @@ val:   all 5000 val2017 images -> FID/IS reference set + prompts for evaluation
 Output per split: <out>/<split>/images/*.jpg (512x512) + metadata.jsonl {"file_name", "text"}
 (metadata.jsonl is the Hugging Face "imagefolder" format used by diffusers training scripts.)
 """
-import argparse, json, random, zipfile, io
+import argparse, json, random, io
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
@@ -13,22 +13,9 @@ import requests
 from PIL import Image
 from tqdm import tqdm
 
-ANN_URL = "http://images.cocodataset.org/annotations/annotations_trainval2017.zip"
+from common import load_captions
+
 IMG_URL = "http://images.cocodataset.org/{split}2017/{name}"
-
-
-def load_captions(raw_dir, split):
-    """Return {image_file_name: [captions]} for a split, downloading annotations once."""
-    ann_zip = raw_dir / "annotations_trainval2017.zip"
-    if not ann_zip.exists():
-        ann_zip.write_bytes(requests.get(ANN_URL, timeout=600).content)
-    with zipfile.ZipFile(ann_zip) as z:
-        ann = json.load(z.open(f"annotations/captions_{split}2017.json"))
-    names = {im["id"]: im["file_name"] for im in ann["images"]}
-    caps = {}
-    for a in ann["annotations"]:
-        caps.setdefault(names[a["image_id"]], []).append(" ".join(a["caption"].split()))
-    return caps
 
 
 def pick_caption(captions, rng, lo=5, hi=30):

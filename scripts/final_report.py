@@ -10,7 +10,7 @@ the figures in results/m4/figures (scripts/m4_figures.py, scripts/m4_paper_figur
   python scripts/final_report.py            # docx + pdf
   python scripts/final_report.py --no-pdf   # docx only
 """
-import argparse, copy, csv, io, json, re, shutil, subprocess
+import argparse, copy, io, json, re, shutil, subprocess
 from pathlib import Path
 
 from PIL import Image
@@ -21,10 +21,10 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
 
-ROOT = Path(__file__).resolve().parents[1]
+from common import ROOT, TAGS as ORDER, read_csv as rows_of, read_jsonl
+
 RES, DOCS = ROOT / "results", ROOT / "docs"
 TEMPLATE = DOCS / "proposal_ieee.docx"
-ORDER = ["cross_full", "cross_lora", "cross_frozen", "prefix_full", "prefix_lora", "prefix_frozen"]
 NAME = {"cross_full": "Cross, full FT", "cross_lora": "Cross, LoRA", "cross_frozen": "Cross, frozen",
         "prefix_full": "Prefix, full FT", "prefix_lora": "Prefix, LoRA", "prefix_frozen": "Prefix, frozen"}
 FONT = "Times New Roman"
@@ -393,10 +393,6 @@ class Writer:
 
 
 # ---------------------------------------------------------------------------------------------------- the report
-def rows_of(path):
-    return list(csv.DictReader(open(path)))
-
-
 def f3(v):
     return f"{float(v):.3f}"
 
@@ -407,7 +403,7 @@ def main():
     a = ap.parse_args()
 
     m3, m4 = RES / "m3", RES / "m4"
-    F3, F4 = m3 / "figures", m4 / "figures"
+    F4 = m4 / "figures"
     cfg = {t: json.load(open(m3 / t / "config.json")) for t in ORDER}
     c0 = cfg["prefix_full"]
     train = {r["tag"]: r for r in rows_of(m3 / "tables" / "training_summary.csv")}
@@ -577,7 +573,7 @@ def main():
     W.figure([P / "val_loss.png"], [3.4], "Validation loss after each epoch on the 4,000 model-selection images. Circles mark the "
              "checkpoint kept by early stopping.")
     snaps = {}
-    for x in map(json.loads, open(m3 / "cross_frozen" / "samples_by_stage.jsonl")):
+    for x in read_jsonl(m3 / "cross_frozen" / "samples_by_stage.jsonl"):
         snaps.setdefault(x["file_name"], {})[x["stage"]] = x["generated"]
         snaps[x["file_name"]]["Human"] = x["reference"]
     untrained = snaps["images/000000044279.jpg"]["untrained"]

@@ -5,7 +5,7 @@ For each split in <data>/<split>/ (built by prepare_coco.py) writes:
   clip_patches.npy  (N, 257, 1024) float16 memmap, last hidden states (CLS + 16x16 patches) -> cross-attention
   captions.jsonl    {"file_name", "captions": [all COCO captions]}  (5 per image; used for training + references)
 """
-import argparse, json, zipfile
+import argparse, json
 from pathlib import Path
 
 import numpy as np
@@ -14,27 +14,13 @@ from PIL import Image
 from tqdm import tqdm
 from transformers import CLIPModel, CLIPProcessor
 
-CLIP_NAME = "openai/clip-vit-large-patch14"
-
-
-def device():
-    return "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
-
-
-def all_captions(raw_dir, split):
-    with zipfile.ZipFile(raw_dir / "annotations_trainval2017.zip") as z:
-        ann = json.load(z.open(f"annotations/captions_{split}2017.json"))
-    names = {im["id"]: im["file_name"] for im in ann["images"]}
-    caps = {}
-    for a in ann["annotations"]:
-        caps.setdefault(names[a["image_id"]], []).append(" ".join(a["caption"].strip().split()))
-    return caps
+from common import CLIP_NAME, device, load_captions
 
 
 @torch.no_grad()
 def run(split_dir, raw_dir, split, clip, proc, dev, bs):
     rows = [json.loads(l) for l in open(split_dir / "metadata.jsonl")]
-    caps = all_captions(raw_dir, split)
+    caps = load_captions(raw_dir, split)
     with open(split_dir / "captions.jsonl", "w") as f:
         for r in rows:
             f.write(json.dumps({"file_name": r["file_name"], "captions": caps[Path(r["file_name"]).name]}) + "\n")

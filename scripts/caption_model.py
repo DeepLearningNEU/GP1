@@ -89,3 +89,12 @@ class ClipCaptioner(nn.Module):
     def next_token_logits(self, cond, ids):
         """Logits for the next token given the image condition and the tokens so far (B, T)."""
         return self._run(cond, ids).logits[:, -1, :]
+
+
+def load_captioner(path, dev):
+    """Rebuild a captioner from a checkpoint saved by train_caption.py. Returns (model in eval mode, its config)."""
+    ck = torch.load(path, map_location="cpu")
+    c = ck["config"]
+    m = ClipCaptioner(c["injection"], prefix_len=c["prefix_len"], finetune=c.get("finetune", "full"), lora_r=c.get("lora_r", 8))
+    m.load_state_dict(ck["state_dict"])
+    return m.to(dev).eval(), c

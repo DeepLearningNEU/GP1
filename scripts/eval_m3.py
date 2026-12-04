@@ -16,23 +16,20 @@ Example:
 Writes results/m3/<tag>/metrics.csv (one row per strategy) and results/m3/<tag>/captions.jsonl
 (every caption with its per-image CIDEr and CLIPScore).
 """
-import argparse, csv, json, re, time
-from collections import Counter
+import argparse
 from pathlib import Path
 
-import numpy as np
 import torch
 from pycocoevalcap.bleu.bleu import Bleu
 from pycocoevalcap.cider.cider import Cider
 from pycocoevalcap.meteor.meteor import Meteor
 from pycocoevalcap.rouge.rouge import Rouge
-from transformers import CLIPModel, CLIPProcessor, GPT2TokenizerFast
+from transformers import GPT2TokenizerFast
 
-from caption_model import ClipCaptioner, GPT2_NAME
-from decoding import decode
-from train_caption import CaptionPairs, device
-
-ROOT = Path(__file__).resolve().parents[1]
+from caption_model import GPT2_NAME, load_captioner
+from common import ROOT, device, write_csv, write_jsonl
+from evaluation import clip_cos, clipscore, generate, load_clip, norm, text_stats
+from train_caption import CaptionPairs
 
 
 def parse(spec):
@@ -49,33 +46,6 @@ def parse(spec):
     raise ValueError(spec)
 
 
-def norm(s):
-    return " ".join(re.sub(r"[^a-z0-9 ]", " ", s.lower()).split())
-
-
-def distinct(caps, n):
-    grams = [tuple(w[i:i + n]) for w in (c.split() for c in caps) for i in range(len(w) - n + 1)]
-    return len(set(grams)) / max(len(grams), 1)
-
-
-@torch.no_grad()
-def clip_cos(clip, proc, img_emb, caps, dev):
-    t = []
-    for i in range(0, len(caps), 64):
-        x = proc(text=caps[i:i + 64], return_tensors="pt", padding=True, truncation=True).to(dev)
-        t.append(clip.get_text_features(**x).float().cpu())
-    t = torch.nn.functional.normalize(torch.cat(t), dim=-1)
-    return (torch.nn.functional.normalize(img_emb, dim=-1) * t).sum(-1)
-
-
-def load_model(path, dev):
-    ck = torch.load(path, map_location="cpu")
-    c = ck["config"]
-    m = ClipCaptioner(c["injection"], prefix_len=c["prefix_len"], finetune=c.get("finetune", "full"), lora_r=c.get("lora_r", 8))
-    m.load_state_dict(ck["state_dict"])
-    return m.to(dev).eval(), c
-
-
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--data", type=Path, required=True)
@@ -90,13 +60,12 @@ def main():
 
     dev = device()
     tok = GPT2TokenizerFast.from_pretrained(GPT2_NAME)
-    clip = CLIPModel.from_pretrained("openai/clip-vit-large-patch14").to(dev).eval()
-    proc = CLIPProcessor.from_pretrained("openai/clip-vit-large-patch14")
+    clip, proc = load_clip(dev)
     scorers = {"bleu": Bleu(4), "meteor": Meteor(), "rouge": Rouge(), "cider": Cider()}
     va = {}
 
     for tag in a.tags:
-        model, cfg = load_model(a.ckpt_dir / f"{a.results}_{tag}.pt", dev)
+        model, cfg = load_captioner(a.ckpt_dir / f"{a.results}_{tag}.pt", dev)
         inj = cfg["injection"]
         if inj not in va:
             va[inj] = CaptionPairs(a.data / "val", inj)
@@ -109,17 +78,7 @@ def main():
         rows, cap_rows = [], []
         for spec in a.strategies:
             strategy, kw, family, value = parse(spec)
-            g = torch.Generator().manual_seed(a.seed)
-            caps, t0 = [], time.time()
-            for s in range(0, len(idx), a.bs):
-                chunk = idx[s:s + a.bs]
-                if inj == "prefix":
-                    cond = model.condition(clip_emb=ds.cls[chunk].to(dev))
-                else:
-                    cond = model.condition(patches=torch.from_numpy(np.array(ds.patches[chunk], dtype=np.float32)).to(dev))
-                extra = {"generator": g} if strategy == "nucleus" else {}
-                caps += [tok.decode(c).strip() for c in decode(model, cond, strategy, **kw, **extra)]
-            sec = (time.time() - t0) / len(idx)
+            caps, sec = generate(model, ds, idx, tok, strategy, kw, dev, a.bs, a.seed)
             nc = [norm(c) or "empty" for c in caps]
             hyp = {i: [c] for i, c in zip(idx, nc)}
             bleu, _ = scorers["bleu"].compute_score(refs, hyp, verbose=0)
@@ -130,12 +89,7 @@ def main():
             row = {"tag": tag, "injection": inj, "finetune": cfg.get("finetune", "full"), "strategy": spec,
                    "family": family, "value": value, "BLEU-1": bleu[0], "BLEU-2": bleu[1], "BLEU-3": bleu[2],
                    "BLEU-4": bleu[3], "METEOR": meteor, "ROUGE-L": rouge, "CIDEr": cider,
-                   "CLIPScore": (2.5 * cos.clamp(min=0)).mean().item(),
-                   "avg_words": float(np.mean([len(c.split()) for c in nc])),
-                   "distinct-1": distinct(nc, 1), "distinct-2": distinct(nc, 2),
-                   "unique_captions": len(set(nc)) / len(nc),
-                   "repeated_bigram": float(np.mean([max(Counter(zip(w, w[1:])).values(), default=0) > 1
-                                                     for w in (c.split() for c in nc)])),
+                   "CLIPScore": clipscore(cos).mean().item(), **text_stats(nc),
                    "sec_per_image": sec, "n_images": len(idx), "epoch": cfg.get("epoch")}
             rows.append(row)
             cap_rows += [{"strategy": spec, "file_name": ds.rows[i]["file_name"], "caption": c,
@@ -143,12 +97,8 @@ def main():
                          for i, c, ce, co in zip(idx, caps, cider_each, cos.tolist())]
             print(tag, {k: (round(v, 4) if isinstance(v, float) else v) for k, v in row.items()
                         if k in ("strategy", "BLEU-4", "METEOR", "ROUGE-L", "CIDEr", "CLIPScore", "distinct-2", "sec_per_image")}, flush=True)
-        with open(out / "metrics.csv", "w", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=list(rows[0]))
-            w.writeheader()
-            w.writerows([{k: (round(v, 4) if isinstance(v, float) else v) for k, v in r.items()} for r in rows])
-        with open(out / "captions.jsonl", "w") as f:
-            f.writelines(json.dumps(r) + "\n" for r in cap_rows)
+        write_csv(out / "metrics.csv", rows, ndigits=4)
+        write_jsonl(out / "captions.jsonl", cap_rows)
         del model
         torch.cuda.empty_cache()
 

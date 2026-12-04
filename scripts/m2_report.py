@@ -3,31 +3,19 @@
 Observations are kept in docs/m2_observations.html (hand-written after looking at the results)
 and inserted as-is. PDF is printed with headless Chrome, same as the proposal.
 """
-import base64, csv, html, json, subprocess
+import html, json
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from common import INJ_LABEL as LABEL, ROOT, html_to_pdf, img_tag, read_csv, read_jsonl
+
 RES = ROOT / "results" / "m2_caption"
 DOCS = ROOT / "docs"
 SAMPLE_IMG = RES / "sample_images"   # exported by m2_figures.py
-CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-LABEL = {"prefix": "Prefix conditioning", "cross": "Cross-attention"}
-
-
-def img_tag(path, width):
-    b64 = base64.b64encode(Path(path).read_bytes()).decode()
-    ext = Path(path).suffix.lstrip(".").replace("jpg", "jpeg")
-    return f'<img src="data:image/{ext};base64,{b64}" style="width:{width}">'
 
 
 def thumb(name, size=150):
     """Embed the 300x300 copy exported by m2_figures.py (no image library needed)."""
-    b64 = base64.b64encode((SAMPLE_IMG / Path(name).name).read_bytes()).decode()
-    return f'<img src="data:image/jpeg;base64,{b64}" style="width:{size}px">'
-
-
-def read_csv(p):
-    return list(csv.DictReader(open(p))) if p.exists() else []
+    return img_tag(SAMPLE_IMG / Path(name).name, f"{size}px")
 
 
 def table(rows, cols, fmt=None):
@@ -39,9 +27,9 @@ def table(rows, cols, fmt=None):
 
 def main():
     cfg = {inj: json.load(open(RES / inj / "config.json")) for inj in ["prefix", "cross"] if (RES / inj / "config.json").exists()}
-    ep = {inj: read_csv(RES / inj / "epoch_log.csv") for inj in cfg}
-    dec = {inj: read_csv(RES / inj / "decoding_comparison.csv") for inj in cfg}
-    samples = [json.loads(l) for l in open(RES / "prefix" / "samples_by_stage.jsonl")]
+    ep = {inj: read_csv(RES / inj / "epoch_log.csv", missing_ok=True) for inj in cfg}
+    dec = {inj: read_csv(RES / inj / "decoding_comparison.csv", missing_ok=True) for inj in cfg}
+    samples = read_jsonl(RES / "prefix" / "samples_by_stage.jsonl")
     stages = list(dict.fromkeys(s["stage"] for s in samples))
     by = {}
     for s in samples:
@@ -154,8 +142,7 @@ def main():
     out = DOCS / "milestone2_report.html"
     out.write_text(doc)
     pdf = DOCS / "milestone2_report.pdf"
-    subprocess.run([CHROME, "--headless", "--disable-gpu", "--no-pdf-header-footer", f"--print-to-pdf={pdf}", out.as_uri()],
-                   check=True, capture_output=True)
+    html_to_pdf(out, pdf)
     print("wrote", out, "and", pdf)
 
 

@@ -5,7 +5,7 @@ Writes to results/m2_caption/:
   gallery_<injection>.png     sample val images with captions from greedy / beam-5 / nucleus p=0.9
   progress_<injection>.png    the same images captioned before training, early in training and after training
 """
-import argparse, csv, json, textwrap
+import argparse, textwrap
 from pathlib import Path
 
 import matplotlib
@@ -13,24 +13,20 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parents[1]
+from common import INJ_LABEL as LABEL, ROOT, read_csv, read_jsonl
+
 OUT = ROOT / "results" / "m2_caption"
 INK, INK2, GRID, SURF = "#0b0b0b", "#52514e", "#ecebe7", "#ffffff"
 COLORS = {"prefix": "#2a78d6", "cross": "#eb6834"}
-LABEL = {"prefix": "Prefix conditioning", "cross": "Cross-attention"}
 plt.rcParams.update({"font.family": ["DejaVu Sans"], "font.size": 10, "axes.edgecolor": "#d6d5d0",
                      "axes.labelcolor": INK2, "xtick.color": INK2, "ytick.color": INK2})
-
-
-def read_csv(p):
-    return list(csv.DictReader(open(p))) if p.exists() else []
 
 
 def loss_curves():
     fig, ax = plt.subplots(figsize=(7.2, 4.0), dpi=180)
     fig.patch.set_facecolor(SURF); ax.set_facecolor(SURF)
     for inj in ["prefix", "cross"]:
-        tr, ep = read_csv(OUT / inj / "train_log.csv"), read_csv(OUT / inj / "epoch_log.csv")
+        tr, ep = read_csv(OUT / inj / "train_log.csv", missing_ok=True), read_csv(OUT / inj / "epoch_log.csv", missing_ok=True)
         if not tr:
             continue
         c = COLORS[inj]
@@ -70,7 +66,7 @@ def main():
         sp = OUT / inj / "samples_by_stage.jsonl"
         if not sp.exists():
             continue
-        samples = [json.loads(l) for l in open(sp)]
+        samples = read_jsonl(sp)
         stages = list(dict.fromkeys(s["stage"] for s in samples))
         keep = ["step 100", "step 300", stages[-1]]   # untrained output is unrelated news text; described in the report
         by = {}
@@ -80,7 +76,7 @@ def main():
         dc = OUT / inj / "decoding_captions.jsonl"
         if dc.exists():
             dec = {}
-            for r in map(json.loads, open(dc)):
+            for r in read_jsonl(dc):
                 if r["file_name"] in by:
                     dec.setdefault(r["file_name"], {"reference": by[r["file_name"]]["reference"]})[r["strategy"]] = r["caption"]
             dec = {k: dec[k] for k in by if k in dec}

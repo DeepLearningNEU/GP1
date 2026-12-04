@@ -2,26 +2,21 @@
 notebooks/03_evaluation.ipynb). Section text that interprets the numbers lives in docs/m3_text.json
 ({section_key: html}), written after looking at the results. PDF is printed with headless Chrome.
 """
-import base64, csv, html, json, subprocess
+import html, json
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from common import ROOT, html_to_pdf, img_tag, read_csv
+
 RES, DOCS = ROOT / "results" / "m3", ROOT / "docs"
 FIG, TAB, QI = RES / "figures", RES / "tables", RES / "qual_images"
-CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-
-
-def img(path, width):
-    return f'<img src="data:image/png;base64,{base64.b64encode(Path(path).read_bytes()).decode()}" style="width:{width}">'
 
 
 def thumb(name, size=110):
-    b64 = base64.b64encode((QI / Path(name).name).read_bytes()).decode()
-    return f'<img src="data:image/jpeg;base64,{b64}" style="width:{size}px">'
+    return img_tag(QI / Path(name).name, f"{size}px")
 
 
 def rows(name):
-    return list(csv.DictReader(open(TAB / name)))
+    return read_csv(TAB / name)
 
 
 def fmt(v):
@@ -50,7 +45,7 @@ def table(rs, cols, bold_max=()):
 
 
 def fig(name, width, caption):
-    return f'<div class="fig">{img(FIG / name, width)}</div><div class="cap">{caption}</div>'
+    return f'<div class="fig">{img_tag(FIG / name, width)}</div><div class="cap">{caption}</div>'
 
 
 def main():
@@ -215,8 +210,7 @@ def main():
     out = DOCS / "milestone3_report.html"
     out.write_text(doc)
     pdf = DOCS / "milestone3_report.pdf"
-    subprocess.run([CHROME, "--headless", "--disable-gpu", "--no-pdf-header-footer", f"--print-to-pdf={pdf}", out.as_uri()],
-                   check=True, capture_output=True)
+    html_to_pdf(out, pdf)
     print("wrote", out, "and", pdf)
 
 

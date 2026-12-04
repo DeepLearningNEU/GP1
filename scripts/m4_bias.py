@@ -11,13 +11,13 @@
 
   python scripts/m4_bias.py --coco_captions /path/to/annotations/captions_val2017.json
 """
-import argparse, csv, json, re
+import argparse, json, re
 from collections import Counter
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from common import ROOT, TAGS, read_jsonl, write_csv
+
 M3, M4 = ROOT / "results" / "m3", ROOT / "results" / "m4"
-TAGS = ["cross_full", "cross_lora", "cross_frozen", "prefix_full", "prefix_lora", "prefix_frozen"]
 NAMES = {"cross": "Cross-attn", "prefix": "Prefix", "full": "full FT", "lora": "LoRA", "frozen": "frozen GPT-2"}
 STRATS = ["greedy", "beam:3", "nucleus:0.9:1.0"]
 
@@ -50,21 +50,13 @@ def label(caps):
     return "neutral" if any(x & NEUTRAL for x in w) else "none"
 
 
-def write_csv(path, rows):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]))
-        w.writeheader()
-        w.writerows(rows)
-
-
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--coco_captions", help="COCO annotations/captions_val2017.json (only needed the first time)")
     a = p.parse_args()
 
     ref_path = M4 / "test_references.jsonl"
-    caps = {t: [json.loads(l) for l in open(M3 / t / "captions.jsonl")] for t in TAGS}
+    caps = {t: read_jsonl(M3 / t / "captions.jsonl") for t in TAGS}
     files = list(dict.fromkeys(r["file_name"] for r in caps["cross_frozen"]))
     if not ref_path.exists():
         coco = json.load(open(a.coco_captions))
@@ -76,7 +68,7 @@ def main():
         with open(ref_path, "w") as f:
             for fn in files:
                 f.write(json.dumps({"file_name": fn, "references": refs[by_name[Path(fn).name]]}) + "\n")
-    refs = {r["file_name"]: r["references"] for r in map(json.loads, open(ref_path))}
+    refs = {r["file_name"]: r["references"] for r in read_jsonl(ref_path)}
     gt = {fn: label(refs[fn]) for fn in files}
     gt_count = Counter(gt.values())
 

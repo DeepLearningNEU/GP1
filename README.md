@@ -51,6 +51,8 @@ More in the [gallery](docs/gallery.md): successes, an uncurated random sample, f
 
 | Path | Purpose |
 |---|---|
+| `scripts/common.py` | Shared helpers: paths, model names and order, device, COCO caption loading, CSV/JSONL I/O, HTML → PDF |
+| `scripts/evaluation.py` | Shared caption generation and metric helpers for `eval_decoding.py` and `eval_m3.py` |
 | `scripts/prepare_coco.py` | Builds the datasets: 5,000 COCO train2017 images + all 5,000 val2017 images |
 | `scripts/dataset.py` | M1: PyTorch `Dataset` (512×512 image in [-1, 1] + CLIP token ids) for Stable Diffusion |
 | `scripts/generate.py` | M1: prompt → image with Stable Diffusion v1.5 |
