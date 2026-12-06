@@ -28,22 +28,8 @@ from transformers import GPT2TokenizerFast
 
 from caption_model import GPT2_NAME, load_captioner
 from common import ROOT, device, write_csv, write_jsonl
-from evaluation import clip_cos, clipscore, generate, load_clip, norm, text_stats
+from evaluation import clip_cos, clipscore, generate, load_clip, norm, parse, text_stats
 from train_caption import CaptionPairs
-
-
-def parse(spec):
-    """'beam:5' -> ('beam', {'beam': 5}, 'beam width', 5) etc."""
-    kind, *v = spec.split(":")
-    if kind == "greedy":
-        return "greedy", {}, "greedy", None
-    if kind == "beam":
-        return "beam", {"beam": int(v[0])}, "beam width", int(v[0])
-    if kind == "sample":
-        return "nucleus", {"top_p": 1.0, "temperature": float(v[0])}, "temperature", float(v[0])
-    if kind == "nucleus":
-        return "nucleus", {"top_p": float(v[0]), "temperature": float(v[1])}, "top-p", float(v[0])
-    raise ValueError(spec)
 
 
 def main():

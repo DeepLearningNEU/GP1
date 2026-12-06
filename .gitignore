@@ -1,5 +1,6 @@
 # environments / IDE
 .venv/
+.venv-demo/
 env/
 .idea/
 __pycache__/

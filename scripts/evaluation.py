@@ -10,6 +10,20 @@ from common import CLIP_NAME
 from decoding import decode
 
 
+def parse(spec):
+    """Decoding spec -> (strategy, kwargs, family, value), e.g. 'beam:5' -> ('beam', {'beam': 5}, 'beam width', 5) etc."""
+    kind, *v = spec.split(":")
+    if kind == "greedy":
+        return "greedy", {}, "greedy", None
+    if kind == "beam":
+        return "beam", {"beam": int(v[0])}, "beam width", int(v[0])
+    if kind == "sample":
+        return "nucleus", {"top_p": 1.0, "temperature": float(v[0])}, "temperature", float(v[0])
+    if kind == "nucleus":
+        return "nucleus", {"top_p": float(v[0]), "temperature": float(v[1])}, "top-p", float(v[0])
+    raise ValueError(spec)
+
+
 def norm(s):
     """Lower-case, drop punctuation: the text form all metrics are computed on."""
     return " ".join(re.sub(r"[^a-z0-9 ]", " ", s.lower()).split())

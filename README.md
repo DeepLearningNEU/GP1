@@ -62,6 +62,7 @@ More in the [gallery](docs/gallery.md): successes, an uncurated random sample, f
 | `scripts/train_caption.py` | Training with held-out test split, early stopping, step/epoch logs, captions during training |
 | `scripts/decoding.py` | Greedy, beam search, temperature and nucleus sampling |
 | `scripts/eval_decoding.py`, `scripts/m2_figures.py`, `scripts/m2_report.py` | M2: decoding comparison, figures, report |
+| `scripts/caption_demo.py` | Live demo: caption raw image files with a trained checkpoint (CLIP runs on the fly) |
 | `scripts/eval_m3.py` | M3: BLEU-1..4, METEOR, ROUGE-L, CIDEr, CLIPScore and diversity for any decoding setting |
 | `notebooks/03_evaluation.ipynb`, `scripts/m3_report.py` | M3: all evaluation tables and plots; report |
 | `scripts/m4_bias.py` | M4: gender analysis and unsupported sensitive words in captions; writes the test references |
